@@ -17,7 +17,7 @@
         "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__PROJECT_NAME__/shadow/*",
         "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__PROJECT_NAME__/greengrass/health/json",
         "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__PROJECT_NAME__/greengrassv2/health/json",
-        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/lab/__PROJECT_NAME__/*"
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/__PROJECT_NAME__/*"
       ]
     },
     {

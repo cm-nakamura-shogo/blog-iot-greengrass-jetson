@@ -120,7 +120,7 @@ def run():
 
     def publish(data):
         ipc.publish_to_topic(
-            topic="plc/windows",
+            topic="local/features",
             publish_message=PublishMessage(
                 binary_message=BinaryMessage(message=compact(data).encode())
             ),
@@ -153,7 +153,7 @@ def run():
                 ),
             )
 
-        sub = ipc.subscribe_to_topic(topic="plc/windows", on_stream_event=callback)
+        sub = ipc.subscribe_to_topic(topic="local/features", on_stream_event=callback)
         print("loaded", version, flush=True)
         while True:
             time.sleep(30)

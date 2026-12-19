@@ -14,7 +14,7 @@
         }
       ],
       "Lifecycle": {
-        "Run": "__ROOT__/.venv/bin/python -u {artifacts:path}/edge.py infer lab/__PROJECT_NAME__ {example.__PROJECT_NAME__.Model:artifacts:path}/model.json"
+        "Run": "__ROOT__/.venv/bin/python -u {artifacts:path}/edge.py infer __PROJECT_NAME__ {example.__PROJECT_NAME__.Model:artifacts:path}/model.json"
       }
     }
   ],
@@ -33,7 +33,7 @@
               "aws.greengrass#PublishToIoTCore"
             ],
             "resources": [
-              "lab/__PROJECT_NAME__/scores"
+              "__PROJECT_NAME__/scores"
             ]
           }
         },
@@ -43,7 +43,7 @@
               "aws.greengrass#SubscribeToTopic"
             ],
             "resources": [
-              "plc/windows"
+              "local/features"
             ]
           }
         }

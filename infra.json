@@ -5,6 +5,9 @@
     },
     "Subnets": {
       "Type": "List<AWS::EC2::Subnet::Id>"
+    },
+    "BucketName": {
+      "Type": "String"
     }
   },
   "Resources": {
@@ -12,7 +15,7 @@
       "Type": "AWS::S3::Bucket",
       "Properties": {
         "BucketName": {
-          "Fn::Sub": "${AWS::StackName}-artifacts"
+          "Ref": "BucketName"
         },
         "PublicAccessBlockConfiguration": {
           "BlockPublicAcls": true,
@@ -228,7 +231,7 @@
         "TopicRulePayload": {
           "AwsIotSqlVersion": "2016-03-23",
           "Sql": {
-            "Fn::Sub": "SELECT * FROM 'lab/${AWS::StackName}/+'"
+            "Fn::Sub": "SELECT * FROM '${AWS::StackName}/+'"
           },
           "Actions": [
             {
@@ -236,7 +239,7 @@
                 "BucketName": {
                   "Ref": "Data"
                 },
-                "Key": "events/${topic(3)}/${newuuid()}.json",
+                "Key": "events/${topic(2)}/${newuuid()}.json",
                 "RoleArn": {
                   "Fn::GetAtt": [
                     "Sink",

@@ -54,7 +54,7 @@ VPCとサブネットが表示されたら [infra.json](infra.json) をデプロ
 
 ```bash
 aws cloudformation deploy --stack-name "$PROJECT_NAME" --template-file infra.json \
-  --parameter-overrides "VpcId=$VPC" "Subnets=$SUBNETS" \
+  --parameter-overrides "VpcId=$VPC" "Subnets=$SUBNETS" "BucketName=$BUCKET" \
   --capabilities CAPABILITY_IAM
 aws cloudformation describe-stacks --stack-name "$PROJECT_NAME" \
   --query 'Stacks[0].Outputs' --output json |

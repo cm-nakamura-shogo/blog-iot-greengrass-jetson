@@ -14,7 +14,7 @@
         }
       ],
       "Lifecycle": {
-        "Run": "__ROOT__/.venv/bin/python -u {artifacts:path}/edge.py collect lab/__PROJECT_NAME__ __ROOT__"
+        "Run": "__ROOT__/.venv/bin/python -u {artifacts:path}/edge.py collect __PROJECT_NAME__ __ROOT__"
       }
     }
   ],
@@ -27,7 +27,7 @@
               "aws.greengrass#PublishToIoTCore"
             ],
             "resources": [
-              "lab/__PROJECT_NAME__/features"
+              "__PROJECT_NAME__/features"
             ]
           }
         },
@@ -37,7 +37,7 @@
               "aws.greengrass#PublishToTopic"
             ],
             "resources": [
-              "plc/windows"
+              "local/features"
             ]
           }
         }

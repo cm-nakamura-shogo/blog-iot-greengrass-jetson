@@ -1,0 +1,47 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "iot:Connect",
+      "Resource": "arn:aws:iot:ap-northeast-1:__ACCOUNT__:client/__LAB__*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iot:Publish",
+        "iot:Receive"
+      ],
+      "Resource": [
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__LAB__/jobs/*",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__LAB__/shadow/*",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__LAB__/greengrass/health/json",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__LAB__/greengrassv2/health/json",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/lab/__LAB__/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iot:Subscribe",
+      "Resource": [
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topicfilter/$aws/things/__LAB__/jobs/*",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topicfilter/$aws/things/__LAB__/shadow/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iot:AssumeRoleWithCertificate",
+      "Resource": "arn:aws:iot:ap-northeast-1:__ACCOUNT__:rolealias/__LAB__"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "greengrass:GetComponentVersionArtifact",
+        "greengrass:ResolveComponentCandidates",
+        "greengrass:GetDeploymentConfiguration",
+        "greengrass:ListThingGroupsForCoreDevice"
+      ],
+      "Resource": "*"
+    }
+  ]
+}

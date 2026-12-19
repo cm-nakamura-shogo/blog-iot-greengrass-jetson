@@ -1,0 +1,53 @@
+{
+  "RecipeFormatVersion": "2020-01-25",
+  "ComponentName": "example.__LAB__.Inference",
+  "ComponentVersion": "1.0.1",
+  "ComponentPublisher": "Example",
+  "Manifests": [
+    {
+      "Platform": {
+        "os": "linux"
+      },
+      "Artifacts": [
+        {
+          "Uri": "s3://__LAB__-artifacts/code/Inference/1.0.1/edge.py"
+        }
+      ],
+      "Lifecycle": {
+        "Run": "__ROOT__/.venv/bin/python -u {artifacts:path}/edge.py infer lab/__LAB__ {example.__LAB__.Model:artifacts:path}/model.json"
+      }
+    }
+  ],
+  "ComponentDependencies": {
+    "example.__LAB__.Model": {
+      "VersionRequirement": ">=1.0.0",
+      "DependencyType": "HARD"
+    }
+  },
+  "ComponentConfiguration": {
+    "DefaultConfiguration": {
+      "accessControl": {
+        "aws.greengrass.ipc.mqttproxy": {
+          "example.__LAB__.Inference:mqtt": {
+            "operations": [
+              "aws.greengrass#PublishToIoTCore"
+            ],
+            "resources": [
+              "lab/__LAB__/scores"
+            ]
+          }
+        },
+        "aws.greengrass.ipc.pubsub": {
+          "example.__LAB__.Inference:ipc": {
+            "operations": [
+              "aws.greengrass#SubscribeToTopic"
+            ],
+            "resources": [
+              "plc/windows"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

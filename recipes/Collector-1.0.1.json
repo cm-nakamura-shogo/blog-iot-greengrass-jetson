@@ -1,0 +1,47 @@
+{
+  "RecipeFormatVersion": "2020-01-25",
+  "ComponentName": "example.__LAB__.Collector",
+  "ComponentVersion": "1.0.1",
+  "ComponentPublisher": "Example",
+  "Manifests": [
+    {
+      "Platform": {
+        "os": "linux"
+      },
+      "Artifacts": [
+        {
+          "Uri": "s3://__LAB__-artifacts/code/Collector/1.0.1/edge.py"
+        }
+      ],
+      "Lifecycle": {
+        "Run": "__ROOT__/.venv/bin/python -u {artifacts:path}/edge.py collect lab/__LAB__ __ROOT__"
+      }
+    }
+  ],
+  "ComponentConfiguration": {
+    "DefaultConfiguration": {
+      "accessControl": {
+        "aws.greengrass.ipc.mqttproxy": {
+          "example.__LAB__.Collector:mqtt": {
+            "operations": [
+              "aws.greengrass#PublishToIoTCore"
+            ],
+            "resources": [
+              "lab/__LAB__/features"
+            ]
+          }
+        },
+        "aws.greengrass.ipc.pubsub": {
+          "example.__LAB__.Collector:ipc": {
+            "operations": [
+              "aws.greengrass#PublishToTopic"
+            ],
+            "resources": [
+              "plc/windows"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

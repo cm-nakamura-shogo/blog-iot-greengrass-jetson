@@ -1,0 +1,8 @@
+.run/
+.venv/
+__pycache__/
+*.key
+*.pem
+*.csr
+.env
+.DS_Store

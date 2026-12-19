@@ -22,7 +22,7 @@ python3 verify.py --example
 
 ## 1. Macで準備
 
-プロファイル名とSSHの接続先を置き換えます。スタックとIoTのモノには共通の名前 `jetson-gg-sample` を使います。同じ環境に同名のリソースがある場合は、実行前に `PROJECT_NAME` を変更してください。S3バケットはCloudFormationが自動で命名し、スタックの出力 `Bucket` から名前を取得します。
+プロファイル名とSSHの接続先を置き換えます。検証を始めるときに一度だけ、`jetson-gg-sample-` の末尾にランダムな12桁の16進数を付けます。スタックとIoTのモノにはその名前を使い、S3バケットには末尾に `-artifacts` を付けた名前を指定します。
 
 ```bash
 export AWS_PROFILE=my-profile
@@ -35,9 +35,10 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 echo "$ACCOUNT"
 umask 077
 mkdir .run
-PROJECT_NAME="jetson-gg-sample"
+PROJECT_NAME="jetson-gg-sample-$(openssl rand -hex 6)"
+BUCKET="${PROJECT_NAME}-artifacts"
 printf '%s\n' "$PROJECT_NAME" > .run/name
-echo "$PROJECT_NAME"
+echo "$PROJECT_NAME $BUCKET"
 ```
 
 ```bash
@@ -59,7 +60,6 @@ aws cloudformation describe-stacks --stack-name "$PROJECT_NAME" \
   --query 'Stacks[0].Outputs' --output json |
   jq 'map({key:.OutputKey,value:.OutputValue}) | from_entries' > .run/outputs.json
 cat .run/outputs.json
-BUCKET=$(jq -er .Bucket .run/outputs.json)
 ROLE=$(jq -er .Role .run/outputs.json)
 ```
 
@@ -433,7 +433,8 @@ aws iot delete-certificate --certificate-id "$CERT_ID"
 ```
 
 ```bash
-if [[ -n "$PROJECT_NAME" && "$PROJECT_NAME" = "$(cat .run/name)" && -n "$BUCKET" ]] &&
+if [[ "$PROJECT_NAME" =~ ^jetson-gg-sample-[0-9a-f]{12}$ && "$PROJECT_NAME" = "$(cat .run/name)" ]] &&
+   [[ "$BUCKET" = "${PROJECT_NAME}-artifacts" ]] &&
    [[ "$(aws cloudformation describe-stack-resource --stack-name "$PROJECT_NAME" \
      --logical-resource-id Data --query StackResourceDetail.PhysicalResourceId --output text)" = "$BUCKET" ]]; then
   aws s3 rm "s3://$BUCKET/" --recursive --only-show-errors &&

@@ -11,6 +11,9 @@
     "Data": {
       "Type": "AWS::S3::Bucket",
       "Properties": {
+        "BucketName": {
+          "Fn::Sub": "${AWS::StackName}-artifacts"
+        },
         "PublicAccessBlockConfiguration": {
           "BlockPublicAcls": true,
           "IgnorePublicAcls": true,

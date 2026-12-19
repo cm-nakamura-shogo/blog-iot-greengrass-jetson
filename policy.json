@@ -4,7 +4,7 @@
     {
       "Effect": "Allow",
       "Action": "iot:Connect",
-      "Resource": "arn:aws:iot:ap-northeast-1:__ACCOUNT__:client/__LAB__*"
+      "Resource": "arn:aws:iot:ap-northeast-1:__ACCOUNT__:client/__PROJECT_NAME__*"
     },
     {
       "Effect": "Allow",
@@ -13,25 +13,25 @@
         "iot:Receive"
       ],
       "Resource": [
-        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__LAB__/jobs/*",
-        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__LAB__/shadow/*",
-        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__LAB__/greengrass/health/json",
-        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__LAB__/greengrassv2/health/json",
-        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/lab/__LAB__/*"
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__PROJECT_NAME__/jobs/*",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__PROJECT_NAME__/shadow/*",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__PROJECT_NAME__/greengrass/health/json",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/$aws/things/__PROJECT_NAME__/greengrassv2/health/json",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topic/lab/__PROJECT_NAME__/*"
       ]
     },
     {
       "Effect": "Allow",
       "Action": "iot:Subscribe",
       "Resource": [
-        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topicfilter/$aws/things/__LAB__/jobs/*",
-        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topicfilter/$aws/things/__LAB__/shadow/*"
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topicfilter/$aws/things/__PROJECT_NAME__/jobs/*",
+        "arn:aws:iot:ap-northeast-1:__ACCOUNT__:topicfilter/$aws/things/__PROJECT_NAME__/shadow/*"
       ]
     },
     {
       "Effect": "Allow",
       "Action": "iot:AssumeRoleWithCertificate",
-      "Resource": "arn:aws:iot:ap-northeast-1:__ACCOUNT__:rolealias/__LAB__"
+      "Resource": "arn:aws:iot:ap-northeast-1:__ACCOUNT__:rolealias/__PROJECT_NAME__"
     },
     {
       "Effect": "Allow",

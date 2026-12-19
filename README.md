@@ -22,7 +22,7 @@ python3 verify.py --example
 
 ## 1. Macで準備
 
-プロファイル名とSSHの接続先を置き換えます。初回のみ実行し、表示されたアカウントと検証名を確認します。
+プロファイル名とSSHの接続先を置き換えます。スタックとIoTのモノには共通の名前 `jetson-gg-sample` を使います。同じ環境に同名のリソースがある場合は、実行前に `PROJECT_NAME` を変更してください。S3バケットはCloudFormationが自動で命名し、スタックの出力 `Bucket` から名前を取得します。
 
 ```bash
 export AWS_PROFILE=my-profile
@@ -35,9 +35,9 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 echo "$ACCOUNT"
 umask 077
 mkdir .run
-LAB="gglab$(openssl rand -hex 6)"
-printf '%s\n' "$LAB" > .run/name
-echo "$LAB"
+PROJECT_NAME="jetson-gg-sample"
+printf '%s\n' "$PROJECT_NAME" > .run/name
+echo "$PROJECT_NAME"
 ```
 
 ```bash
@@ -52,10 +52,10 @@ echo "$VPC $SUBNETS"
 VPCとサブネットが表示されたら [infra.json](infra.json) をデプロイします。S3、IoTルール、IAMロール、Batch実行環境、ロググループが作成されます。
 
 ```bash
-aws cloudformation deploy --stack-name "$LAB" --template-file infra.json \
+aws cloudformation deploy --stack-name "$PROJECT_NAME" --template-file infra.json \
   --parameter-overrides "VpcId=$VPC" "Subnets=$SUBNETS" \
   --capabilities CAPABILITY_IAM
-aws cloudformation describe-stacks --stack-name "$LAB" \
+aws cloudformation describe-stacks --stack-name "$PROJECT_NAME" \
   --query 'Stacks[0].Outputs' --output json |
   jq 'map({key:.OutputKey,value:.OutputValue}) | from_entries' > .run/outputs.json
 cat .run/outputs.json
@@ -103,9 +103,9 @@ openssl req -in device.csr -noout -subject
 ```bash
 ROOT=$(ssh "$JETSON" 'printf "%s/gg-demo" "$HOME"')
 scp "$JETSON:$ROOT/device.csr" .run/
-aws iot create-thing --thing-name "$LAB" > .run/thing.json
+aws iot create-thing --thing-name "$PROJECT_NAME" > .run/thing.json
 THING_ARN=$(jq -er .thingArn .run/thing.json)
-aws iot create-role-alias --role-alias "$LAB" --role-arn "$ROLE" \
+aws iot create-role-alias --role-alias "$PROJECT_NAME" --role-arn "$ROLE" \
   --credential-duration-seconds 900
 ```
 
@@ -115,11 +115,11 @@ aws iot create-certificate-from-csr \
   --output json > .run/cert.json
 CERT_ARN=$(jq -er .certificateArn .run/cert.json)
 jq -er .certificatePem .run/cert.json > .run/device.pem
-sed -e "s/__LAB__/$LAB/g" -e "s/__ACCOUNT__/$ACCOUNT/g" policy.json |
+sed -e "s/__PROJECT_NAME__/$PROJECT_NAME/g" -e "s/__ACCOUNT__/$ACCOUNT/g" policy.json |
   jq -c . > .run/policy.json
-aws iot create-policy --policy-name "$LAB" --policy-document file://.run/policy.json
-aws iot attach-policy --policy-name "$LAB" --target "$CERT_ARN"
-aws iot attach-thing-principal --thing-name "$LAB" --principal "$CERT_ARN"
+aws iot create-policy --policy-name "$PROJECT_NAME" --policy-document file://.run/policy.json
+aws iot attach-policy --policy-name "$PROJECT_NAME" --target "$CERT_ARN"
+aws iot attach-thing-principal --thing-name "$PROJECT_NAME" --principal "$CERT_ARN"
 ```
 
 ```bash
@@ -130,7 +130,7 @@ CRED=$(aws iot describe-endpoint --endpoint-type iot:CredentialProvider \
 cat > .run/config.yaml <<EOF
 system:
   rootpath: "$ROOT/gg"
-  thingName: "$LAB"
+  thingName: "$PROJECT_NAME"
   privateKeyPath: "$ROOT/device.key"
   certificateFilePath: "$ROOT/device.pem"
   rootCaPath: "$ROOT/ca.pem"
@@ -139,7 +139,7 @@ services:
     componentType: NUCLEUS
     configuration:
       awsRegion: ap-northeast-1
-      iotRoleAlias: "$LAB"
+      iotRoleAlias: "$PROJECT_NAME"
       iotDataEndpoint: "$DATA"
       iotCredEndpoint: "$CRED"
       greengrassDataPlanePort: 443
@@ -167,16 +167,16 @@ tail -n 10 boot.log
 
 ## 5. MacからCollectorを配布
 
-HEALTHYを確認します。レシピにモノ名とJetsonの作業パスを埋め込みます。
+HEALTHYを確認します。レシピにモノ名、バケット名、Jetsonの作業パスを埋め込みます。
 
 ```bash
-aws greengrassv2 get-core-device --core-device-thing-name "$LAB" \
+aws greengrassv2 get-core-device --core-device-thing-name "$PROJECT_NAME" \
   --query '[status,coreVersion,architecture]' --output table
 ```
 
 ```bash
 for f in recipes/*.json; do
-  sed -e "s/__LAB__/$LAB/g" -e "s|__ROOT__|$ROOT|g" "$f" > ".run/$(basename "$f")"
+  sed -e "s/__PROJECT_NAME__/$PROJECT_NAME/g" -e "s/__BUCKET__/$BUCKET/g" -e "s|__ROOT__|$ROOT|g" "$f" > ".run/$(basename "$f")"
 done
 cat .run/Collector-1.0.1.json
 ```
@@ -193,7 +193,7 @@ aws greengrassv2 describe-component \
 DEPLOYABLEになるまで describe-component を再実行します。デプロイ後はIDが一致する行の完了とCollectorのRUNNINGを確認してください。
 
 ```bash
-jq -n --arg name "example.$LAB.Collector" \
+jq -n --arg name "example.$PROJECT_NAME.Collector" \
   '{($name):{componentVersion:"1.0.1"}}' > .run/collector-only.json
 aws greengrassv2 create-deployment --target-arn "$THING_ARN" \
   --components file://.run/collector-only.json \
@@ -203,9 +203,9 @@ cat .run/deploy-collector.json
 ```
 
 ```bash
-aws greengrassv2 list-effective-deployments --core-device-thing-name "$LAB" \
+aws greengrassv2 list-effective-deployments --core-device-thing-name "$PROJECT_NAME" \
   --query 'effectiveDeployments[].[deploymentId,coreDeviceExecutionStatus]' --output table
-aws greengrassv2 list-installed-components --core-device-thing-name "$LAB" \
+aws greengrassv2 list-installed-components --core-device-thing-name "$PROJECT_NAME" \
   --query 'installedComponents[].[componentName,componentVersion,lifecycleState]' --output table
 ```
 
@@ -234,7 +234,7 @@ Path(".run/manifest.json").write_text(json.dumps(keys))
 PY
 aws s3 cp .run/manifest.json "s3://$BUCKET/inputs/manifest.json"
 aws s3 cp train.py "s3://$BUCKET/inputs/train.py"
-aws batch submit-job --job-name "$LAB" \
+aws batch submit-job --job-name "$PROJECT_NAME" \
   --job-queue "$(jq -er .Queue .run/outputs.json)" \
   --job-definition "$(jq -er .Job .run/outputs.json)" \
   --output json > .run/job.json
@@ -283,7 +283,7 @@ done
 4件ともDEPLOYABLEになったらデプロイし、先ほどと同じコマンドで状態を確認します。
 
 ```bash
-jq -n --arg p "example.$LAB." '{
+jq -n --arg p "example.$PROJECT_NAME." '{
   ($p+"Collector"): {componentVersion:"1.0.1"},
   ($p+"Inference"): {componentVersion:"1.0.1"},
   ($p+"Model"):     {componentVersion:"1.0.0"}
@@ -295,9 +295,9 @@ cat .run/deploy-v1.json
 ```
 
 ```bash
-aws greengrassv2 list-effective-deployments --core-device-thing-name "$LAB" \
+aws greengrassv2 list-effective-deployments --core-device-thing-name "$PROJECT_NAME" \
   --query 'effectiveDeployments[].[deploymentId,coreDeviceExecutionStatus]' --output table
-aws greengrassv2 list-installed-components --core-device-thing-name "$LAB" \
+aws greengrassv2 list-installed-components --core-device-thing-name "$PROJECT_NAME" \
   --query 'installedComponents[].[componentName,componentVersion,lifecycleState]' --output table
 ```
 
@@ -311,7 +311,7 @@ jq -s 'max_by(.ts)' .run/scores/*.json
 1.0.0の推論結果が届いてから実行します。
 
 ```bash
-jq --arg key "example.$LAB.Model" '.[$key].componentVersion="1.1.0"' \
+jq --arg key "example.$PROJECT_NAME.Model" '.[$key].componentVersion="1.1.0"' \
   .run/v1.json > .run/v2.json
 aws greengrassv2 create-deployment --target-arn "$THING_ARN" \
   --components file://.run/v2.json --deployment-policies '{"failureHandlingPolicy":"ROLLBACK"}' \
@@ -320,9 +320,9 @@ cat .run/deploy-v2.json
 ```
 
 ```bash
-aws greengrassv2 list-effective-deployments --core-device-thing-name "$LAB" \
+aws greengrassv2 list-effective-deployments --core-device-thing-name "$PROJECT_NAME" \
   --query 'effectiveDeployments[].[deploymentId,coreDeviceExecutionStatus]' --output table
-aws greengrassv2 list-installed-components --core-device-thing-name "$LAB" \
+aws greengrassv2 list-installed-components --core-device-thing-name "$PROJECT_NAME" \
   --query 'installedComponents[].[componentName,componentVersion,lifecycleState]' --output table
 ```
 
@@ -357,9 +357,9 @@ cat .run/deploy-back.json
 ```
 
 ```bash
-aws greengrassv2 list-effective-deployments --core-device-thing-name "$LAB" \
+aws greengrassv2 list-effective-deployments --core-device-thing-name "$PROJECT_NAME" \
   --query 'effectiveDeployments[].[deploymentId,coreDeviceExecutionStatus]' --output table
-aws greengrassv2 list-installed-components --core-device-thing-name "$LAB" \
+aws greengrassv2 list-installed-components --core-device-thing-name "$PROJECT_NAME" \
   --query 'installedComponents[].[componentName,componentVersion,lifecycleState]' --output table
 ```
 
@@ -401,9 +401,9 @@ python3 verify.py
 検証名とバケット名、ジョブの終了を確認します。検証バケットの中身もすべて削除します。途中で失敗した場合は作成済みのリソースだけを対象にしてください。
 
 ```bash
-echo "$LAB $BUCKET"
+echo "$PROJECT_NAME $BUCKET"
 aws batch describe-jobs --jobs "$(jq -er .jobId .run/job.json)" --query 'jobs[0].status'
-aws cloudformation describe-stacks --stack-name "$LAB" --query 'Stacks[0].Outputs'
+aws cloudformation describe-stacks --stack-name "$PROJECT_NAME" --query 'Stacks[0].Outputs'
 ```
 
 IoT証明書を無効化してデプロイとコンポーネントを削除します。各コマンドのエラーを確認し、競合があれば状態が変わってから該当の操作をやり直してください。
@@ -411,8 +411,8 @@ IoT証明書を無効化してデプロイとコンポーネントを削除し�
 ```bash
 CERT_ID=$(jq -er .certificateId .run/cert.json)
 aws iot update-certificate --certificate-id "$CERT_ID" --new-status INACTIVE
-aws iot detach-policy --policy-name "$LAB" --target "$CERT_ARN"
-aws iot detach-thing-principal --thing-name "$LAB" --principal "$CERT_ARN"
+aws iot detach-policy --policy-name "$PROJECT_NAME" --target "$CERT_ARN"
+aws iot detach-thing-principal --thing-name "$PROJECT_NAME" --principal "$CERT_ARN"
 for f in .run/deploy-*.json; do
   id=$(jq -er .deploymentId "$f") || break
   state=$(aws greengrassv2 get-deployment --deployment-id "$id" \
@@ -422,24 +422,24 @@ for f in .run/deploy-*.json; do
   esac
   aws greengrassv2 delete-deployment --deployment-id "$id" || break
 done
-aws greengrassv2 delete-core-device --core-device-thing-name "$LAB"
+aws greengrassv2 delete-core-device --core-device-thing-name "$PROJECT_NAME"
 for f in .run/registered-*.json; do
   aws greengrassv2 delete-component --arn "$(jq -er .arn "$f")" || break
 done
-aws iot delete-thing --thing-name "$LAB"
-aws iot delete-policy --policy-name "$LAB"
-aws iot delete-role-alias --role-alias "$LAB"
+aws iot delete-thing --thing-name "$PROJECT_NAME"
+aws iot delete-policy --policy-name "$PROJECT_NAME"
+aws iot delete-role-alias --role-alias "$PROJECT_NAME"
 aws iot delete-certificate --certificate-id "$CERT_ID"
 ```
 
 ```bash
-if [[ "$LAB" =~ ^gglab[0-9a-f]{12}$ && "$BUCKET" = "$LAB-artifacts" ]] &&
-   [[ "$(aws cloudformation describe-stack-resource --stack-name "$LAB" \
+if [[ -n "$PROJECT_NAME" && "$PROJECT_NAME" = "$(cat .run/name)" && -n "$BUCKET" ]] &&
+   [[ "$(aws cloudformation describe-stack-resource --stack-name "$PROJECT_NAME" \
      --logical-resource-id Data --query StackResourceDetail.PhysicalResourceId --output text)" = "$BUCKET" ]]; then
   aws s3 rm "s3://$BUCKET/" --recursive --only-show-errors &&
-  aws cloudformation delete-stack --stack-name "$LAB" &&
-  aws cloudformation wait stack-delete-complete --stack-name "$LAB" &&
-  echo "Deleted $LAB"
+  aws cloudformation delete-stack --stack-name "$PROJECT_NAME" &&
+  aws cloudformation wait stack-delete-complete --stack-name "$PROJECT_NAME" &&
+  echo "Deleted $PROJECT_NAME"
 fi
 ```
 

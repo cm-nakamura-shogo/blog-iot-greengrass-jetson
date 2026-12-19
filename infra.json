@@ -11,9 +11,6 @@
     "Data": {
       "Type": "AWS::S3::Bucket",
       "Properties": {
-        "BucketName": {
-          "Fn::Sub": "${AWS::StackName}-artifacts"
-        },
         "PublicAccessBlockConfiguration": {
           "BlockPublicAcls": true,
           "IgnorePublicAcls": true,
@@ -115,10 +112,10 @@
                   "Action": "s3:GetObject",
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-artifacts/inputs/*"
+                      "Fn::Sub": "${Data.Arn}/inputs/*"
                     },
                     {
-                      "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-artifacts/events/features/*"
+                      "Fn::Sub": "${Data.Arn}/events/features/*"
                     }
                   ]
                 },
@@ -126,14 +123,14 @@
                   "Effect": "Allow",
                   "Action": "s3:ListBucket",
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-artifacts"
+                    "Fn::Sub": "${Data.Arn}"
                   }
                 },
                 {
                   "Effect": "Allow",
                   "Action": "s3:PutObject",
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-artifacts/models/*"
+                    "Fn::Sub": "${Data.Arn}/models/*"
                   }
                 }
               ]
@@ -167,7 +164,7 @@
                   "Effect": "Allow",
                   "Action": "s3:GetBucketLocation",
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-artifacts"
+                    "Fn::Sub": "${Data.Arn}"
                   }
                 },
                 {
@@ -175,10 +172,10 @@
                   "Action": "s3:GetObject",
                   "Resource": [
                     {
-                      "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-artifacts/models/*"
+                      "Fn::Sub": "${Data.Arn}/models/*"
                     },
                     {
-                      "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-artifacts/code/*"
+                      "Fn::Sub": "${Data.Arn}/code/*"
                     }
                   ]
                 }
@@ -213,7 +210,7 @@
                   "Effect": "Allow",
                   "Action": "s3:PutObject",
                   "Resource": {
-                    "Fn::Sub": "arn:aws:s3:::${AWS::StackName}-artifacts/events/*"
+                    "Fn::Sub": "${Data.Arn}/events/*"
                   }
                 }
               ]
@@ -356,7 +353,7 @@
             {
               "Name": "BUCKET",
               "Value": {
-                "Fn::Sub": "${AWS::StackName}-artifacts"
+                "Ref": "Data"
               }
             },
             {

@@ -1,6 +1,6 @@
 {
   "RecipeFormatVersion": "2020-01-25",
-  "ComponentName": "example.__LAB__.Model",
+  "ComponentName": "example.__PROJECT_NAME__.Model",
   "ComponentVersion": "1.1.0",
   "ComponentPublisher": "Example",
   "Manifests": [
@@ -10,7 +10,7 @@
       },
       "Artifacts": [
         {
-          "Uri": "s3://__LAB__-artifacts/models/1.1.0/model.json"
+          "Uri": "s3://__BUCKET__/models/1.1.0/model.json"
         }
       ],
       "Lifecycle": {}

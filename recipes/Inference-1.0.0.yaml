@@ -29,4 +29,4 @@ Manifests:
     Lifecycle:
       Run: >-
         __ROOT__/.venv/bin/python -u {artifacts:path}/edge.py infer __PROJECT_NAME__
-        {__PROJECT_NAME__.Model:artifacts:path}/model.json
+        {__PROJECT_NAME__.Model:artifacts:path}/model.joblib

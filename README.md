@@ -22,4 +22,4 @@ Jetson Orin Nano Superの内蔵センサーの値をGreengrassのコンポーネ
 | --- | --- |
 | Collector | 約100msごとにセンサー値を読み、10点ごとに特徴量を作って、AWS IoT CoreとInferenceに送信する |
 | Inference | 起動時にモデルを読み、特徴量を受け取るたびに異常度を計算してAWS IoT Coreに送信する |
-| Model | 学習済みモデル（`model.json`）をJetsonに配置する |
+| Model | 学習済みモデル（`model.joblib`）をJetsonに配置する |

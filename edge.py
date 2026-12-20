@@ -1,12 +1,11 @@
 """Jetson上で動かすGreengrassコンポーネント。
 
 edge.py collect <トピックの接頭辞>               センサー値を読み、特徴量を送信する
-edge.py infer   <トピックの接頭辞> <model.json>  特徴量を受け取り、異常度を計算する
+edge.py infer   <トピックの接頭辞> <model.joblib>  特徴量を受け取り、異常度を計算する
 """
 
 import hashlib
 import json
-import math
 import re
 import statistics as st
 import subprocess
@@ -82,30 +81,25 @@ def collect(publish_local, publish_cloud):
         proc.wait()
 
 
-def score(model, x):
-    """学習済みのLOFモデルで異常度を計算する。大きいほど異常。"""
-    q = [(a - m) / s for a, m, s in zip(x, model["mean"], model["scale"])]
-    near = sorted((math.dist(q, p), i) for i, p in enumerate(model["points"]))
-    near = near[: model["k"]]
-    reach = st.mean(max(d, model["radius"][i]) for d, i in near)
-    return st.mean(model["density"][i] for d, i in near) * (reach + 1e-10)
-
-
 def infer(model_path, subscribe_local, publish_cloud):
     """起動時にモデルを読み、特徴量を受け取るたびに異常度を送信する。"""
-    blob = Path(model_path).read_bytes()
-    digest = hashlib.sha256(blob).hexdigest()
-    model = json.loads(blob)
+    import joblib
+
+    digest = hashlib.sha256(Path(model_path).read_bytes()).hexdigest()
+    model = joblib.load(model_path)
+    pipeline = model["pipeline"]
     print("loaded", model["release"], digest, flush=True)
 
     def on_features(features):
+        # score_samplesは正常なほど大きい値を返すので、符号を反転して異常度にする
+        score = -pipeline.score_samples([features["x"]])[0]
         publish_cloud(
             "scores",
             dict(
                 ts=features["ts"],
                 release=model["release"],
                 sha256=digest,
-                score=round(score(model, features["x"]), 7),
+                score=round(float(score), 7),
             ),
         )
 

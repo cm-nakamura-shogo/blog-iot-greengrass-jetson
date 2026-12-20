@@ -6,5 +6,5 @@ Manifests:
   - Platform:
       os: linux
     Artifacts:
-      - Uri: s3://__BUCKET__/models/1.0.0/model.json
+      - Uri: s3://__BUCKET__/models/1.0.0/model.joblib
     Lifecycle: {}

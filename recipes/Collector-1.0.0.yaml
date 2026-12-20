@@ -1,0 +1,26 @@
+RecipeFormatVersion: "2020-01-25"
+ComponentName: __PROJECT_NAME__.Collector
+ComponentVersion: "1.0.0"
+ComponentPublisher: Example
+ComponentConfiguration:
+  DefaultConfiguration:
+    accessControl:
+      aws.greengrass.ipc.mqttproxy:
+        __PROJECT_NAME__.Collector:mqtt:
+          operations:
+            - aws.greengrass#PublishToIoTCore
+          resources:
+            - __PROJECT_NAME__/features
+      aws.greengrass.ipc.pubsub:
+        __PROJECT_NAME__.Collector:pubsub:
+          operations:
+            - aws.greengrass#PublishToTopic
+          resources:
+            - local/features
+Manifests:
+  - Platform:
+      os: linux
+    Artifacts:
+      - Uri: s3://__BUCKET__/code/Collector/1.0.0/edge.py
+    Lifecycle:
+      Run: __ROOT__/.venv/bin/python -u {artifacts:path}/edge.py collect __PROJECT_NAME__

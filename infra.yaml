@@ -1,0 +1,231 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Jetsonのデータを保存するS3バケットと、モデルを学習するAWS Batchの環境
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  Subnets:
+    Type: List<AWS::EC2::Subnet::Id>
+  BucketName:
+    Type: String
+
+Resources:
+  # 特徴量、推論結果、学習コード、アーティファクトを保存するバケット
+  Data:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Status: Enabled
+            ExpirationInDays: 2
+
+  # Jetsonから受信したメッセージをS3に保存するIoTルール
+  Rule:
+    Type: AWS::IoT::TopicRule
+    Properties:
+      TopicRulePayload:
+        AwsIotSqlVersion: "2016-03-23"
+        Sql: !Sub "SELECT * FROM '${AWS::StackName}/+'"
+        Actions:
+          - S3:
+              BucketName: !Ref Data
+              Key: events/${topic(2)}/${newuuid()}.json
+              RoleArn: !GetAtt Sink.Arn
+        RuleDisabled: false
+
+  # IoTルールがS3に書き込むためのロール
+  Sink:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: iot.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: write-events
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${Data.Arn}/events/*"
+
+  # JetsonがS3からアーティファクトを取得するためのロール
+  Edge:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: credentials.iot.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: read-artifacts
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetBucketLocation
+                Resource: !GetAtt Data.Arn
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "${Data.Arn}/code/*"
+                  - !Sub "${Data.Arn}/models/*"
+
+  # 学習ジョブが特徴量を読み、モデルを書き込むためのロール
+  Trainer:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: train
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "${Data.Arn}/inputs/*"
+                  - !Sub "${Data.Arn}/events/features/*"
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Data.Arn
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${Data.Arn}/models/*"
+
+  # コンテナイメージの取得とログ出力に使うロール
+  Execution:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+
+  # AWS Batchのサービスロール
+  Service:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: batch.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSBatchServiceRole
+
+  # 学習ジョブからHTTPSでの外向き通信だけを許可するセキュリティグループ
+  Network:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      VpcId: !Ref VpcId
+      GroupDescription: !Ref AWS::StackName
+      SecurityGroupEgress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/batch/${AWS::StackName}"
+      RetentionInDays: 1
+
+  Compute:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: MANAGED
+      State: ENABLED
+      ServiceRole: !GetAtt Service.Arn
+      ComputeResources:
+        Type: FARGATE
+        MaxvCpus: 1
+        Subnets: !Ref Subnets
+        SecurityGroupIds:
+          - !Ref Network
+
+  Queue:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      State: ENABLED
+      ComputeEnvironmentOrder:
+        - Order: 1
+          ComputeEnvironment: !Ref Compute
+
+  # S3からtrain.pyを取得して実行するジョブ定義
+  Job:
+    Type: AWS::Batch::JobDefinition
+    Properties:
+      Type: container
+      PlatformCapabilities:
+        - FARGATE
+      Timeout:
+        AttemptDurationSeconds: 480
+      RetryStrategy:
+        Attempts: 1
+      ContainerProperties:
+        Image: public.ecr.aws/docker/library/python:3.10-slim
+        ExecutionRoleArn: !GetAtt Execution.Arn
+        JobRoleArn: !GetAtt Trainer.Arn
+        NetworkConfiguration:
+          AssignPublicIp: ENABLED
+        ResourceRequirements:
+          - Type: VCPU
+            Value: "0.5"
+          - Type: MEMORY
+            Value: "1024"
+        LogConfiguration:
+          LogDriver: awslogs
+          Options:
+            awslogs-group: !Ref Logs
+        Command:
+          - sh
+          - -c
+          - |
+            set -eu
+            pip install --disable-pip-version-check --no-cache-dir -q boto3==1.45.0 scikit-learn==1.5.2 numpy==1.26.4
+            python -c "import boto3,os;boto3.client('s3').download_file(os.environ['BUCKET'],'inputs/train.py','/tmp/train.py')"
+            python /tmp/train.py
+        Environment:
+          - Name: BUCKET
+            Value: !Ref Data
+          - Name: OPENBLAS_NUM_THREADS
+            Value: "1"
+
+Outputs:
+  Bucket:
+    Value: !Ref Data
+  Role:
+    Value: !GetAtt Edge.Arn
+  Queue:
+    Value: !Ref Queue
+  Job:
+    Value: !Ref Job

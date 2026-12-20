@@ -1,4 +1,8 @@
-"""Jetson-only collection and paired evaluation. No PLC or external sensors."""
+"""Jetson上で動かすGreengrassコンポーネント。
+
+edge.py collect <トピックの接頭辞>               センサー値を読み、特徴量を送信する
+edge.py infer   <トピックの接頭辞> <model.json>  特徴量を受け取り、異常度を計算する
+"""
 
 import hashlib
 import json
@@ -10,12 +14,12 @@ import sys
 import time
 from pathlib import Path
 
-
-def compact(x):
-    return json.dumps(x, separators=(",", ":"), allow_nan=False)
+LOCAL_TOPIC = "local/features"
 
 
 def read(line, rail):
+    """tegrastatsの1行と電力モニターのファイルから、10項目の値を読み取る。"""
+
     def num(pattern):
         return float(re.search(pattern, line)[1])
 
@@ -36,30 +40,18 @@ def read(line, rail):
 
 
 def aggregate(rows):
+    """10点の値から特徴量を作る。"""
     fields = [k for k in rows[0] if k != "t"]
     means = {k: round(st.mean(r[k] for r in rows), 5) for k in fields}
-    cols = ["cpu_c", "gpu_c", "iin_ma", "cpu_pct"]
     return {
         "mean": means,
-        "x": [means[k] for k in cols]
+        "x": [means[k] for k in ["cpu_c", "gpu_c", "iin_ma", "cpu_pct"]]
         + [max(r[k] for r in rows) for k in ["cpu_c", "iin_ma"]],
     }
 
 
-def paired(rows):
-    # Copies only. The temperature and current are separate sensor anomalies,
-    # not a simulation of a consistent board-wide change in power or heat.
-    temp = [dict(r, cpu_c=r["cpu_c"] + 2) for r in rows]
-    spike = [r.copy() for r in rows]
-    spike[5]["iin_ma"] += 500
-    return {
-        "measured": aggregate(rows)["x"],
-        "cpu_plus_2C": aggregate(temp)["x"],
-        "current_plus_500mA": aggregate(spike)["x"],
-    }
-
-
-def collect(root, local, cloud):
+def collect(publish_local, publish_cloud):
+    """約100msごとにセンサー値を読み、10点たまるたびに特徴量を送信する。"""
     rail = next(
         p.parent
         for p in Path("/sys/class/hwmon").glob("hwmon*/in1_label")
@@ -71,93 +63,95 @@ def collect(root, local, cloud):
         text=True,
     )
     try:
-        with (root / "samples.jsonl").open("a", buffering=1) as file:
+        rows = []
+        for line in proc.stdout:
+            rows.append(read(line, rail))
+            if len(rows) < 10:
+                continue
+            features = dict(
+                ts=time.time_ns() // 1000,
+                count=len(rows),
+                span_ms=round((rows[-1]["t"] - rows[0]["t"]) / 1e6, 4),
+                **aggregate(rows),
+            )
+            publish_local(features)
+            publish_cloud("features", features)
             rows = []
-            for line in proc.stdout:
-                row = read(line, rail)
-                rows.append(row)
-                if len(rows) < 10:
-                    continue
-                ts = time.time_ns() // 1000
-                file.write(compact(dict(ts=ts, rows=rows)) + "\n")
-                data = dict(
-                    ts=ts,
-                    count=len(rows),
-                    span_ms=round((rows[-1]["t"] - rows[0]["t"]) / 1e6, 4),
-                    **aggregate(rows),
-                )
-                local(dict(ts=ts, cases=paired(rows)))
-                cloud("features", data)
-                rows = []
     finally:
         proc.terminate()
         proc.wait()
 
 
 def score(model, x):
+    """学習済みのLOFモデルで異常度を計算する。大きいほど異常。"""
     q = [(a - m) / s for a, m, s in zip(x, model["mean"], model["scale"])]
-    dist = sorted((math.dist(q, v), i) for i, v in enumerate(model["points"]))[
-        : model["k"]
-    ]
-    radius = st.mean(max(d, model["radius"][i]) for d, i in dist)
-    return st.mean(model["density"][i] for d, i in dist) * (radius + 1e-10)
+    near = sorted((math.dist(q, p), i) for i, p in enumerate(model["points"]))
+    near = near[: model["k"]]
+    reach = st.mean(max(d, model["radius"][i]) for d, i in near)
+    return st.mean(model["density"][i] for d, i in near) * (reach + 1e-10)
 
 
-def run():
-    from awsiot.greengrasscoreipc.clientv2 import GreengrassCoreIPCClientV2
-    from awsiot.greengrasscoreipc.model import QOS, BinaryMessage, PublishMessage
+def infer(model_path, subscribe_local, publish_cloud):
+    """起動時にモデルを読み、特徴量を受け取るたびに異常度を送信する。"""
+    blob = Path(model_path).read_bytes()
+    digest = hashlib.sha256(blob).hexdigest()
+    model = json.loads(blob)
+    print("loaded", model["release"], digest, flush=True)
 
-    mode, prefix, arg = sys.argv[1:]
-    ipc = GreengrassCoreIPCClientV2()
-
-    def cloud(kind, data):
-        print(compact(data), flush=True)
-        ipc.publish_to_iot_core(
-            topic_name=prefix + "/" + kind,
-            qos=QOS.AT_LEAST_ONCE,
-            payload=compact(data).encode(),
-        )
-
-    def publish(data):
-        ipc.publish_to_topic(
-            topic="local/features",
-            publish_message=PublishMessage(
-                binary_message=BinaryMessage(message=compact(data).encode())
+    def on_features(features):
+        publish_cloud(
+            "scores",
+            dict(
+                ts=features["ts"],
+                release=model["release"],
+                sha256=digest,
+                score=round(score(model, features["x"]), 7),
             ),
         )
 
+    subscribe_local(on_features)
+    while True:
+        time.sleep(30)
+
+
+def main():
+    from awsiot.greengrasscoreipc.clientv2 import GreengrassCoreIPCClientV2
+    from awsiot.greengrasscoreipc.model import QOS, BinaryMessage, PublishMessage
+
+    mode, prefix, *args = sys.argv[1:]
+    ipc = GreengrassCoreIPCClientV2()
+
+    def publish_cloud(kind, data):
+        """AWS IoT CoreのMQTTトピックに送信する。"""
+        payload = json.dumps(data, separators=(",", ":"))
+        print(payload, flush=True)
+        ipc.publish_to_iot_core(
+            topic_name=f"{prefix}/{kind}",
+            qos=QOS.AT_LEAST_ONCE,
+            payload=payload.encode(),
+        )
+
+    def publish_local(data):
+        """Jetson内のほかのコンポーネントに送信する。"""
+        ipc.publish_to_topic(
+            topic=LOCAL_TOPIC,
+            publish_message=PublishMessage(
+                binary_message=BinaryMessage(message=json.dumps(data).encode())
+            ),
+        )
+
+    def subscribe_local(callback):
+        """Jetson内のほかのコンポーネントから受信する。"""
+        ipc.subscribe_to_topic(
+            topic=LOCAL_TOPIC,
+            on_stream_event=lambda e: callback(json.loads(e.binary_message.message)),
+        )
+
     if mode == "collect":
-        collect(Path(arg), publish, cloud)
+        collect(publish_local, publish_cloud)
     else:
-        blob = Path(arg).read_bytes()
-        digest = hashlib.sha256(blob).hexdigest()
-        artifact = json.loads(blob)
-        model = artifact["model"]
-        version = artifact["release"]
-        print("activated", version, model["version"], digest, flush=True)
-
-        def callback(event):
-            r = json.loads(event.binary_message.message)
-            assert r["ts"] > model["end"]
-            start = time.perf_counter_ns()
-            values = {k: round(score(model, x), 7) for k, x in r["cases"].items()}
-            cloud(
-                "scores",
-                dict(
-                    ts=r["ts"],
-                    release=version,
-                    model=model["version"],
-                    sha256=digest,
-                    scores=values,
-                    usec=(time.perf_counter_ns() - start) // 1000,
-                ),
-            )
-
-        sub = ipc.subscribe_to_topic(topic="local/features", on_stream_event=callback)
-        print("loaded", version, flush=True)
-        while True:
-            time.sleep(30)
+        infer(args[0], subscribe_local, publish_cloud)
 
 
 if __name__ == "__main__":
-    run()
+    main()

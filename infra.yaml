@@ -180,7 +180,7 @@ Resources:
         - Order: 1
           ComputeEnvironment: !Ref Compute
 
-  # S3からtrain.pyを取得して実行するジョブ定義
+  # S3から学習コードとロックファイルを取得し、uvで環境を作って実行するジョブ定義
   Job:
     Type: AWS::Batch::JobDefinition
     Properties:
@@ -195,6 +195,10 @@ Resources:
         Image: public.ecr.aws/docker/library/python:3.12-slim
         ExecutionRoleArn: !GetAtt Execution.Arn
         JobRoleArn: !GetAtt Trainer.Arn
+        # Jetsonと同じARM64で実行する
+        RuntimePlatform:
+          CpuArchitecture: ARM64
+          OperatingSystemFamily: LINUX
         NetworkConfiguration:
           AssignPublicIp: ENABLED
         ResourceRequirements:
@@ -211,9 +215,15 @@ Resources:
           - -c
           - |
             set -eu
-            pip install --disable-pip-version-check --no-cache-dir -q boto3==1.45.0 scikit-learn==1.5.2 numpy==1.26.4 joblib==1.4.2
-            python -c "import boto3,os;boto3.client('s3').download_file(os.environ['BUCKET'],'inputs/train.py','/tmp/train.py')"
-            python /tmp/train.py
+            pip install --disable-pip-version-check --no-cache-dir -q uv==0.13.5
+            mkdir /tmp/job && cd /tmp/job
+            uv run -q --no-project --with boto3==1.45.0 python -c "
+            import boto3, os
+            s3 = boto3.client('s3')
+            for name in ['pyproject.toml', 'uv.lock', 'train.py']:
+                s3.download_file(os.environ['BUCKET'], 'inputs/' + name, name)
+            "
+            uv run --frozen --group train python train.py
         Environment:
           - Name: BUCKET
             Value: !Ref Data

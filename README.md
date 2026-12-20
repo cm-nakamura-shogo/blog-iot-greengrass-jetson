@@ -13,8 +13,9 @@ Jetson Orin Nano Superの内蔵センサーの値をGreengrassのコンポーネ
 | `recipes/` | Collector、Inference、Modelの各コンポーネントのレシピのテンプレート |
 | `edge.py` | CollectorとInferenceのプログラム。起動引数（`collect`、`infer`）で動作を切り替える |
 | `train.py` | AWS Batchで実行する学習コード |
+| `pyproject.toml`、`uv.lock` | Jetsonでの推論とAWS Batchでの学習で共有する依存ライブラリの定義 |
 
-テンプレート内の`__PROJECT_NAME__`、`__ACCOUNT__`、`__BUCKET__`、`__ROOT__`は、手順の中で環境に合わせて置き換えます。
+テンプレート内の`__PROJECT_NAME__`、`__ACCOUNT__`、`__BUCKET__`は、手順の中で環境に合わせて置き換えます。
 
 ## コンポーネント
 

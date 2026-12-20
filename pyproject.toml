@@ -1,0 +1,16 @@
+[project]
+name = "blog-iot-greengrass-jetson"
+version = "1.0.0"
+description = "Jetsonでの推論とAWS Batchでの学習で共有する依存ライブラリ"
+requires-python = "==3.12.*"
+dependencies = [
+    "scikit-learn==1.5.2",
+    "numpy==1.26.4",
+    "joblib==1.4.2",
+]
+
+[dependency-groups]
+# Jetsonのコンポーネント（edge.py）だけが使う
+edge = ["awsiotsdk==1.31.2"]
+# AWS Batchの学習ジョブ（train.py）だけが使う
+train = ["boto3==1.45.0"]
